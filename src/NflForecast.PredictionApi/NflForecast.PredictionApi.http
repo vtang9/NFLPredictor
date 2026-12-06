@@ -1,0 +1,6 @@
+@NflForecast.PredictionApi_HostAddress = http://localhost:5131
+
+GET {{NflForecast.PredictionApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

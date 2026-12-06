@@ -1,0 +1,432 @@
+@page "/data-entry"
+@inject ForecastApiClient Api
+
+<PageTitle>NFL Forecast | Data entry</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">KEEP THE MODEL GROUNDED</p>
+        <h1>Data entry</h1>
+        <p class="subheading">Save the source with each record so you can trace where a number came from.</p>
+    </div>
+    <a class="button button-secondary" href="/">← Back to dashboard</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Message))
+{
+    <div class="notice @(HasError ? "notice-error" : "notice-success")" role="status">@Message</div>
+}
+
+<section class="panel source-import">
+    <div>
+        <p class="eyebrow">FREE PUBLIC DATA</p>
+        <h2>Import schedule and scoring history</h2>
+        <p>Downloads regular-season schedules and completed scores from 1999 through the selected season, then calculates week-by-week scoring averages and win/loss streaks.</p>
+        <p class="source-caption">2026 injury reports are not included in this feed. Enter them from the official NFL report below.</p>
+    </div>
+    <div class="import-controls">
+        <label>Import through season <InputNumber @bind-Value="ImportSeason" min="1999" max="2100" /></label>
+        <button class="button" @onclick="ImportScheduleAsync" disabled="@IsBusy">@(IsBusy ? "Importing all history…" : "Import all history")</button>
+    </div>
+</section>
+
+<div class="entry-grid">
+    <section class="panel entry-panel">
+        <div class="entry-title">
+            <span class="step-number">01</span>
+            <div><h2>Teams</h2><p>Add team codes before adding games or stats.</p></div>
+        </div>
+        <EditForm Model="TeamForm" OnValidSubmit="SaveTeamAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <div class="form-row">
+                <label>Team code <InputText @bind-Value="TeamForm.Code" maxlength="3" placeholder="BUF" /></label>
+                <label>Team name <InputText @bind-Value="TeamForm.Name" placeholder="Buffalo Bills" /></label>
+            </div>
+            <button class="button" type="submit" disabled="@IsBusy">Save team</button>
+        </EditForm>
+        <div class="saved-list">
+            @if (Teams.Count == 0)
+            {
+                <span class="muted">No teams saved yet.</span>
+            }
+            else
+            {
+                @foreach (var team in Teams)
+                {
+                    <span class="team-pill"><strong>@team.Code</strong> @team.Name</span>
+                }
+            }
+        </div>
+    </section>
+
+    <section class="panel entry-panel">
+        <div class="entry-title">
+            <span class="step-number">02</span>
+            <div><h2>Game schedule</h2><p>Enter a matchup. Scores are optional until the game is final.</p></div>
+        </div>
+        <EditForm Model="GameForm" OnValidSubmit="SaveGameAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <div class="form-row">
+                <label>Game ID <InputText @bind-Value="GameForm.GameId" placeholder="2026-01-BUF-KC" /></label>
+                <label>Kickoff (your local time) <InputDate Type="InputDateType.DateTimeLocal" @bind-Value="GameForm.KickoffLocal" /></label>
+            </div>
+            <div class="form-row">
+                <label>Season <InputNumber @bind-Value="GameForm.Season" /></label>
+                <label>Week <InputNumber @bind-Value="GameForm.Week" /></label>
+            </div>
+            <div class="form-row">
+                <label>Home team <InputSelect @bind-Value="GameForm.HomeTeamCode"><option value="">Select a team</option>@foreach (var team in Teams) { <option value="@team.Code">@team.Code — @team.Name</option> }</InputSelect></label>
+                <label>Away team <InputSelect @bind-Value="GameForm.AwayTeamCode"><option value="">Select a team</option>@foreach (var team in Teams) { <option value="@team.Code">@team.Code — @team.Name</option> }</InputSelect></label>
+            </div>
+            <div class="form-row">
+                <label>Home final score (optional) <InputNumber @bind-Value="GameForm.HomeScore" /></label>
+                <label>Away final score (optional) <InputNumber @bind-Value="GameForm.AwayScore" /></label>
+            </div>
+            <label>Schedule source URL <InputText @bind-Value="GameForm.SourceUrl" placeholder="https://..." /></label>
+            <button class="button" type="submit" disabled="@(IsBusy || Teams.Count < 2)">Save game</button>
+        </EditForm>
+    </section>
+
+    <section class="panel entry-panel">
+        <div class="entry-title">
+            <span class="step-number">03</span>
+            <div><h2>Team form</h2><p>One row per team and week; record averages through the prior game.</p></div>
+        </div>
+        <EditForm Model="StatsForm" OnValidSubmit="SaveStatsAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <div class="form-row">
+                <label>Team <InputSelect @bind-Value="StatsForm.TeamCode"><option value="">Select a team</option>@foreach (var team in Teams) { <option value="@team.Code">@team.Code</option> }</InputSelect></label>
+                <label>Season <InputNumber @bind-Value="StatsForm.Season" /></label>
+                <label>Week (as of) <InputNumber @bind-Value="StatsForm.Week" /></label>
+            </div>
+            <div class="form-row">
+                <label>Points scored average <InputNumber @bind-Value="StatsForm.PointsForAverage" step="0.1" /></label>
+                <label>Points allowed average <InputNumber @bind-Value="StatsForm.PointsAgainstAverage" step="0.1" /></label>
+                <label>Current streak <InputNumber @bind-Value="StatsForm.WinStreak" /><small>Wins are positive; losses negative.</small></label>
+            </div>
+            <div class="form-row">
+                <label>Source name <InputText @bind-Value="StatsForm.Source" placeholder="nflverse" /></label>
+                <label>Source URL <InputText @bind-Value="StatsForm.SourceUrl" placeholder="https://..." /></label>
+            </div>
+            <button class="button" type="submit" disabled="@(IsBusy || Teams.Count == 0)">Save team stats</button>
+        </EditForm>
+    </section>
+
+    <section class="panel entry-panel">
+        <div class="entry-title">
+            <span class="step-number">04</span>
+            <div><h2>Injury report</h2><p>Use the most recent report available before kickoff.</p></div>
+        </div>
+        <EditForm Model="InjuryForm" OnValidSubmit="SaveInjuryAsync">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <div class="form-row">
+                <label>Team <InputSelect @bind-Value="InjuryForm.TeamCode"><option value="">Select a team</option>@foreach (var team in Teams) { <option value="@team.Code">@team.Code</option> }</InputSelect></label>
+                <label>Player name <InputText @bind-Value="InjuryForm.PlayerName" /></label>
+                <label>Injury / body area <InputText @bind-Value="InjuryForm.Injury" placeholder="Shoulder" /></label>
+            </div>
+            <div class="form-row">
+                <label>Position <InputText @bind-Value="InjuryForm.Position" placeholder="QB" /></label>
+                <label>Practice status <InputSelect @bind-Value="InjuryForm.PracticeStatus"><option>Full</option><option>Limited</option><option>DNP</option><option>Not Provided</option></InputSelect></label>
+                <label>Game status <InputSelect @bind-Value="InjuryForm.Status"><option>Out</option><option>Doubtful</option><option>Questionable</option><option>Probable</option><option>Injured Reserve</option></InputSelect></label>
+            </div>
+            <div class="form-row">
+                <label>Season <InputNumber @bind-Value="InjuryForm.Season" /></label>
+                <label>Week <InputNumber @bind-Value="InjuryForm.Week" /></label>
+            </div>
+            <div class="form-row">
+                <label>Report date <InputDate Type="InputDateType.DateTimeLocal" @bind-Value="InjuryForm.ReportDateLocal" /></label>
+                <label>Official report URL <InputText @bind-Value="InjuryForm.SourceUrl" placeholder="https://www.nfl.com/injuries/" /></label>
+            </div>
+            <button class="button" type="submit" disabled="@(IsBusy || Teams.Count == 0)">Save injury</button>
+        </EditForm>
+    </section>
+</div>
+
+<section class="panel data-preview">
+    <div class="section-heading">
+        <div><p class="eyebrow">LATEST ROWS</p><h2>Recent data preview</h2></div>
+        <button class="button button-secondary" @onclick="LoadAsync" disabled="@IsBusy">Reload</button>
+    </div>
+    <p class="table-footnote">This page previews the latest records returned by the API. Power BI can read the complete historical dataset directly from SQL Server.</p>
+    <div class="preview-columns">
+        <div><strong>@Games.Count</strong><span>games</span></div>
+        <div><strong>@Stats.Count</strong><span>team/week stat rows</span></div>
+        <div><strong>@Injuries.Count</strong><span>injury reports</span></div>
+    </div>
+    @if (Games.Count > 0)
+    {
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Game</th><th>Week</th><th>Kickoff</th><th>Final score</th></tr></thead>
+                <tbody>
+                    @foreach (var game in Games.Take(8))
+                    {
+                        <tr>
+                            <td>@game.AwayTeamCode <span class="muted">at</span> @game.HomeTeamCode</td>
+                            <td>@game.Season • Wk @game.Week</td>
+                            <td>@game.KickoffUtc.ToLocalTime().ToString("MMM d, yyyy h:mm tt")</td>
+                            <td>@(game.HomeScore.HasValue && game.AwayScore.HasValue ? $"{game.AwayScore}–{game.HomeScore}" : "Upcoming")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</section>
+
+@code {
+    private List<TeamDto> Teams { get; set; } = [];
+    private List<GameDto> Games { get; set; } = [];
+    private List<TeamWeekStatDto> Stats { get; set; } = [];
+    private List<InjuryDto> Injuries { get; set; } = [];
+    private TeamFormModel TeamForm { get; set; } = new();
+    private GameFormModel GameForm { get; set; } = new();
+    private StatsFormModel StatsForm { get; set; } = new();
+    private InjuryFormModel InjuryForm { get; set; } = new();
+    private int ImportSeason { get; set; } = DateTime.UtcNow.Year;
+    private bool IsBusy { get; set; }
+    private bool HasError { get; set; }
+    private string? Message { get; set; }
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task ImportScheduleAsync()
+    {
+        IsBusy = true;
+        HasError = false;
+        Message = null;
+        try
+        {
+            var result = await Api.PostAsync<NflverseImportResult>(
+                $"/api/import/nflverse-schedule?season={ImportSeason}", new { });
+            await LoadAsync();
+            if (!HasError)
+                Message = $"Imported {result.Games} regular-season games and {result.TeamWeekStats} team/week stat rows from 1999 through {result.ThroughSeason}. Source: {result.SourceUrl}";
+        }
+        catch (HttpRequestException exception)
+        {
+            HasError = true;
+            Message = exception.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            var teams = Api.GetTeamsAsync();
+            var games = Api.GetGamesAsync(DateTime.UtcNow.Year);
+            var stats = Api.GetStatsAsync();
+            var injuries = Api.GetInjuriesAsync();
+            await Task.WhenAll(teams, games, stats, injuries);
+            Teams = (await teams).ToList();
+            Games = (await games).ToList();
+            Stats = (await stats).ToList();
+            Injuries = (await injuries).ToList();
+            SetDefaultTeamSelections();
+            HasError = false;
+            Message = null;
+        }
+        catch (HttpRequestException exception)
+        {
+            HasError = true;
+            Message = $"Could not load data. Check the Football Data API and SQL Server Express. {exception.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task SaveTeamAsync()
+    {
+        await SaveAsync(async () =>
+        {
+            await Api.PostAsync<TeamDto>("/api/teams", new TeamInput(TeamForm.Code, TeamForm.Name));
+            TeamForm = new TeamFormModel();
+            await LoadAsync();
+        }, "Team saved.");
+    }
+
+    private async Task SaveGameAsync()
+    {
+        await SaveAsync(async () =>
+        {
+            var input = new GameInput(GameForm.GameId, GameForm.Season, GameForm.Week,
+                GameForm.KickoffLocal.ToUniversalTime(), GameForm.HomeTeamCode, GameForm.AwayTeamCode,
+                GameForm.HomeScore, GameForm.AwayScore, GameForm.SourceUrl);
+            await Api.PostAsync<GameDto>("/api/games", input);
+            GameForm = new GameFormModel();
+            SetDefaultTeamSelections();
+            await LoadAsync();
+        }, "Game saved.");
+    }
+
+    private async Task SaveStatsAsync()
+    {
+        await SaveAsync(async () =>
+        {
+            var input = new TeamWeekStatInput(StatsForm.Season, StatsForm.Week, StatsForm.TeamCode,
+                StatsForm.PointsForAverage, StatsForm.PointsAgainstAverage, StatsForm.WinStreak,
+                StatsForm.Source, StatsForm.SourceUrl);
+            await Api.PostAsync<TeamWeekStatDto>("/api/team-stats", input);
+            StatsForm = new StatsFormModel();
+            SetDefaultTeamSelections();
+            await LoadAsync();
+        }, "Team statistics saved.");
+    }
+
+    private async Task SaveInjuryAsync()
+    {
+        await SaveAsync(async () =>
+        {
+            var input = new InjuryInput(InjuryForm.Season, InjuryForm.Week, InjuryForm.TeamCode,
+                InjuryForm.PlayerName, InjuryForm.Injury, InjuryForm.Position, InjuryForm.PracticeStatus, InjuryForm.Status,
+                InjuryForm.ReportDateLocal.ToUniversalTime(), InjuryForm.SourceUrl);
+            await Api.PostAsync<InjuryDto>("/api/injuries", input);
+            InjuryForm = new InjuryFormModel();
+            SetDefaultTeamSelections();
+            await LoadAsync();
+        }, "Injury report saved.");
+    }
+
+    private async Task SaveAsync(Func<Task> action, string successMessage)
+    {
+        IsBusy = true;
+        Message = null;
+        try
+        {
+            await action();
+            if (!HasError)
+                Message = successMessage;
+        }
+        catch (HttpRequestException exception)
+        {
+            HasError = true;
+            Message = exception.Message;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void SetDefaultTeamSelections()
+    {
+        var firstCode = Teams.FirstOrDefault()?.Code ?? "";
+        if (string.IsNullOrEmpty(GameForm.HomeTeamCode))
+            GameForm.HomeTeamCode = firstCode;
+        if (string.IsNullOrEmpty(GameForm.AwayTeamCode))
+            GameForm.AwayTeamCode = Teams.Skip(1).FirstOrDefault()?.Code ?? firstCode;
+        if (string.IsNullOrEmpty(StatsForm.TeamCode))
+            StatsForm.TeamCode = firstCode;
+        if (string.IsNullOrEmpty(InjuryForm.TeamCode))
+            InjuryForm.TeamCode = firstCode;
+    }
+
+    private sealed class TeamFormModel
+    {
+        [Required, StringLength(3, MinimumLength = 2)]
+        public string Code { get; set; } = "";
+
+        [Required, StringLength(80, MinimumLength = 2)]
+        public string Name { get; set; } = "";
+    }
+
+    private sealed class GameFormModel
+    {
+        [Required, StringLength(40, MinimumLength = 5)]
+        public string GameId { get; set; } = "";
+
+        [Range(1920, 2100)]
+        public int Season { get; set; } = DateTime.UtcNow.Year;
+
+        [Range(1, 22)]
+        public int Week { get; set; } = 1;
+
+        public DateTime KickoffLocal { get; set; } = DateTime.Now.AddDays(1);
+
+        [Required]
+        public string HomeTeamCode { get; set; } = "";
+
+        [Required]
+        public string AwayTeamCode { get; set; } = "";
+
+        [Range(0, 100)]
+        public int? HomeScore { get; set; }
+
+        [Range(0, 100)]
+        public int? AwayScore { get; set; }
+
+        [StringLength(500)]
+        public string SourceUrl { get; set; } = "https://github.com/nflverse/nflverse-data";
+    }
+
+    private sealed class StatsFormModel
+    {
+        [Range(1920, 2100)]
+        public int Season { get; set; } = DateTime.UtcNow.Year;
+
+        [Range(1, 22)]
+        public int Week { get; set; } = 1;
+
+        [Required]
+        public string TeamCode { get; set; } = "";
+
+        [Range(typeof(decimal), "0", "100")]
+        public decimal PointsForAverage { get; set; }
+
+        [Range(typeof(decimal), "0", "100")]
+        public decimal PointsAgainstAverage { get; set; }
+
+        [Range(-20, 20)]
+        public int WinStreak { get; set; }
+
+        [Required, StringLength(80)]
+        public string Source { get; set; } = "Manual / nflverse";
+
+        [StringLength(500)]
+        public string SourceUrl { get; set; } = "https://github.com/nflverse/nflverse-data";
+    }
+
+    private sealed class InjuryFormModel
+    {
+        [Range(1920, 2100)]
+        public int Season { get; set; } = DateTime.UtcNow.Year;
+
+        [Range(1, 22)]
+        public int Week { get; set; } = 1;
+
+        [Required]
+        public string TeamCode { get; set; } = "";
+
+        [Required, StringLength(120, MinimumLength = 2)]
+        public string PlayerName { get; set; } = "";
+
+        [Required, StringLength(120, MinimumLength = 2)]
+        public string Injury { get; set; } = "";
+
+        [Required, StringLength(12, MinimumLength = 1)]
+        public string Position { get; set; } = "";
+
+        [Required]
+        public string PracticeStatus { get; set; } = "Not Provided";
+
+        [Required]
+        public string Status { get; set; } = "Questionable";
+
+        public DateTime ReportDateLocal { get; set; } = DateTime.Now;
+
+        [StringLength(500)]
+        public string SourceUrl { get; set; } = "https://www.nfl.com/injuries/";
+    }
+}

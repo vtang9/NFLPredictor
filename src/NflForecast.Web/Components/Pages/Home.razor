@@ -1,0 +1,197 @@
+@page "/"
+@inject ForecastApiClient Api
+
+<PageTitle>NFL Forecast | Overview</PageTitle>
+
+<div class="page-heading">
+    <div>
+        <p class="eyebrow">NFL • GAME FORECASTING</p>
+        <h1>Matchup outlook</h1>
+        <p class="subheading">A transparent baseline using team scoring form, streaks, and reported injuries.</p>
+    </div>
+    <a class="button button-secondary" href="/data-entry">Manage data <span aria-hidden="true">→</span></a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(ErrorMessage))
+{
+    <div class="notice notice-error" role="alert">@ErrorMessage</div>
+}
+
+<div class="summary-grid">
+    <article class="summary-card">
+        <span class="summary-label">Scheduled games</span>
+        <strong>@UpcomingGames.Count()</strong>
+        <span class="summary-note">not yet completed</span>
+    </article>
+    <article class="summary-card">
+        <span class="summary-label">Predictions saved</span>
+        <strong>@Predictions.Count</strong>
+        <span class="summary-note">latest run per game</span>
+    </article>
+    <article class="summary-card summary-card-accent">
+        <span class="summary-label">Prediction engine</span>
+        <strong>Baseline 1.0</strong>
+        <span class="summary-note">not a trained or betting model</span>
+    </article>
+</div>
+
+<section class="panel">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow">WEEKLY BOARD</p>
+            <h2>Game predictions</h2>
+        </div>
+        <div class="board-controls">
+            <label for="week-filter">Week</label>
+            <select id="week-filter" @bind="SelectedWeek" disabled="@IsBusy">
+                <option value="all">All weeks</option>
+                @foreach (var week in AvailableWeeks)
+                {
+                    <option value="@WeekValue(week.Season, week.Week)">Week @week.Week · @week.Season</option>
+                }
+            </select>
+            <button class="button button-secondary" @onclick="RefreshAsync" disabled="@IsBusy">Refresh</button>
+        </div>
+    </div>
+
+    @if (IsBusy)
+    {
+        <p class="empty-state">Loading the latest predictions…</p>
+    }
+    else if (Games.Count == 0)
+    {
+        <div class="empty-state">
+            <strong>No games entered yet.</strong>
+            <span>Add the teams first, then enter a game and weekly team stats.</span>
+            <a href="/data-entry" class="text-link">Open data entry →</a>
+        </div>
+    }
+    else if (!UpcomingGames.Any())
+    {
+        <div class="empty-state"><strong>No upcoming games found.</strong><span>Import the latest schedule or choose a season with future games.</span></div>
+    }
+    else if (!FilteredUpcomingGames.Any())
+    {
+        <div class="empty-state"><strong>No upcoming games for this week.</strong><span>Choose another week or select all weeks.</span></div>
+    }
+    else
+    {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Matchup</th>
+                        <th>Week</th>
+                        <th>Projected score</th>
+                        <th>Win chance</th>
+                        <th>Model run</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var game in FilteredUpcomingGames)
+                    {
+                        var prediction = Predictions.FirstOrDefault(item => item.GameId == game.GameId);
+                        <tr>
+                            <td>
+                                <span class="matchup">@game.AwayTeamCode <span class="at">@("@")</span> @game.HomeTeamCode</span>
+                                <span class="table-subtext">@game.KickoffUtc.ToLocalTime().ToString("ddd, MMM d • h:mm tt")</span>
+                            </td>
+                            <td>@game.Season • Wk @game.Week</td>
+                            <td>
+                                @if (prediction is null)
+                                {
+                                    <span class="muted">Not calculated</span>
+                                }
+                                else
+                                {
+                                    <span class="score">@prediction.AwayProjectedScore.ToString("0.0") – @prediction.HomeProjectedScore.ToString("0.0")</span>
+                                    <span class="table-subtext">Total @prediction.ProjectedTotal.ToString("0.0")</span>
+                                }
+                            </td>
+                            <td>
+                                @if (prediction is not null)
+                                {
+                                    var homeFavored = prediction.HomeWinChance >= prediction.AwayWinChance;
+                                    <span class="chance-chip">@(homeFavored ? prediction.HomeTeamCode : prediction.AwayTeamCode) @Math.Max(prediction.HomeWinChance, prediction.AwayWinChance).ToString("0.0")%</span>
+                                    <span class="table-subtext">estimate, not odds</span>
+                                }
+                                else
+                                {
+                                    <span class="muted">—</span>
+                                }
+                            </td>
+                            <td>@(prediction?.GeneratedAtUtc.ToLocalTime().ToString("MMM d, h:mm tt") ?? "—")</td>
+                            <td>
+                                <button class="button button-small" @onclick="() => PredictAsync(game.GameId)" disabled="@IsBusy">
+                                    @(prediction is null ? "Predict" : "Recalculate")
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <p class="table-footnote">Forecasts are estimates from supplied data. Use the data-entry page to record the source and update injuries before each game.</p>
+    }
+</section>
+
+@code {
+    private List<GameDto> Games { get; set; } = [];
+    private List<PredictionDto> Predictions { get; set; } = [];
+    private string SelectedWeek { get; set; } = "all";
+    private IEnumerable<GameDto> UpcomingGames => Games.Where(game =>
+        game.KickoffUtc > DateTime.UtcNow && !game.HomeScore.HasValue && !game.AwayScore.HasValue);
+    private IEnumerable<(int Season, int Week)> AvailableWeeks => UpcomingGames
+        .Select(game => (game.Season, game.Week))
+        .Distinct()
+        .OrderBy(week => week.Season)
+        .ThenBy(week => week.Week);
+    private IEnumerable<GameDto> FilteredUpcomingGames => SelectedWeek == "all"
+        ? UpcomingGames
+        : UpcomingGames.Where(game => SelectedWeek == WeekValue(game.Season, game.Week));
+    private bool IsBusy { get; set; } = true;
+    private string? ErrorMessage { get; set; }
+
+    private static string WeekValue(int season, int week) => $"{season}-{week}";
+
+    protected override async Task OnInitializedAsync() => await RefreshAsync();
+
+    private async Task RefreshAsync()
+    {
+        IsBusy = true;
+        ErrorMessage = null;
+        try
+        {
+            var gamesTask = Api.GetGamesAsync(DateTime.UtcNow.Year);
+            var predictionsTask = Api.GetPredictionsAsync();
+            await Task.WhenAll(gamesTask, predictionsTask);
+            Games = (await gamesTask).ToList();
+            Predictions = (await predictionsTask).ToList();
+        }
+        catch (HttpRequestException exception)
+        {
+            ErrorMessage = $"Could not load service data. Check that the APIs and SQL Server Express are running. {exception.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task PredictAsync(string gameId)
+    {
+        IsBusy = true;
+        ErrorMessage = null;
+        try
+        {
+            await Api.GeneratePredictionAsync(gameId);
+            await RefreshAsync();
+        }
+        catch (HttpRequestException exception)
+        {
+            ErrorMessage = exception.Message;
+            IsBusy = false;
+        }
+    }
+}

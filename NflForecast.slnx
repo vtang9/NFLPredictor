@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NflForecast.Contracts/NflForecast.Contracts.csproj" />
+    <Project Path="src/NflForecast.DataApi/NflForecast.DataApi.csproj" />
+    <Project Path="src/NflForecast.PredictionApi/NflForecast.PredictionApi.csproj" />
+    <Project Path="src/NflForecast.Web/NflForecast.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NflForecast.PredictionApi.Tests/NflForecast.PredictionApi.Tests.csproj" />
+  </Folder>
+</Solution>

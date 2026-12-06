@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\tests\NflForecast.PredictionApi.Tests\NflForecast.PredictionApi.Tests.csproj" />
+    <ProjectReference Include="..\NflForecast.Contracts\NflForecast.Contracts.csproj" />
+    <ProjectReference Include="..\NflForecast.DataApi\NflForecast.DataApi.csproj" />
+    <ProjectReference Include="..\NflForecast.PredictionApi\NflForecast.PredictionApi.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+</Project>
