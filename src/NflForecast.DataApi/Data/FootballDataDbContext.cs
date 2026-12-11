@@ -24,6 +24,17 @@ public sealed class FootballDataDbContext(DbContextOptions<FootballDataDbContext
         modelBuilder.Entity<ScheduledGame>().HasIndex(game => new { game.Season, game.Week });
 
         modelBuilder.Entity<TeamWeekStat>().HasIndex(stat => new { stat.Season, stat.Week, stat.TeamCode }).IsUnique();
+        modelBuilder.Entity<TeamWeekStat>().HasIndex(stat => new { stat.Season, stat.Week })
+            .IsDescending(true, true)
+            .IncludeProperties(stat => new
+            {
+                stat.TeamCode,
+                stat.PointsForAverage,
+                stat.PointsAgainstAverage,
+                stat.WinStreak,
+                stat.Source,
+                stat.SourceUrl
+            });
         modelBuilder.Entity<TeamWeekStat>().HasOne<Team>().WithMany().HasForeignKey(stat => stat.TeamCode).OnDelete(DeleteBehavior.Restrict);
         modelBuilder.Entity<TeamWeekStat>().Property(stat => stat.PointsForAverage).HasPrecision(5, 2);
         modelBuilder.Entity<TeamWeekStat>().Property(stat => stat.PointsAgainstAverage).HasPrecision(5, 2);

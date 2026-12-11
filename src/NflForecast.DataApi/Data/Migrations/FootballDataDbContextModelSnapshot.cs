@@ -188,6 +188,11 @@ namespace NflForecast.DataApi.Data.Migrations
 
                     b.HasIndex("TeamCode");
 
+                    b.HasIndex("Season", "Week")
+                        .IsDescending();
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("Season", "Week"), new[] { "TeamCode", "PointsForAverage", "PointsAgainstAverage", "WinStreak", "Source", "SourceUrl" });
+
                     b.HasIndex("Season", "Week", "TeamCode")
                         .IsUnique();
 

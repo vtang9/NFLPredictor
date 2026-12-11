@@ -53,7 +53,8 @@ Small plain-language comments are included near the less-obvious rules in the so
 1. Averages a team's recent points scored with the opponent's recent points allowed.
 2. Adds a small home-field adjustment and a capped contribution from each current win/loss streak.
 3. Applies a position- and report-status-weighted injury penalty, capped per team.
-4. Converts the projected score margin to an easy-to-read win-chance estimate with an S-curve.
+4. Rounds projected scores up to whole points, caps them at 60, and avoids one-point projections (a zero-point projection remains possible).
+5. Converts the rounded projected score margin to an easy-to-read win-chance estimate with an S-curve.
 
 The chance is not calibrated to historical outcomes. Improve this showcase by back-testing predictions against earlier seasons, tracking error/log loss, tuning weights only on training seasons, and showing uncertainty/calibration before presenting it as a dependable probability.
 

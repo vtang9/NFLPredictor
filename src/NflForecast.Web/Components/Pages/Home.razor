@@ -30,7 +30,7 @@
     </article>
     <article class="summary-card summary-card-accent">
         <span class="summary-label">Prediction engine</span>
-        <strong>Baseline 1.0</strong>
+        <strong>Baseline 1.1</strong>
         <span class="summary-note">not a trained or betting model</span>
     </article>
 </div>
@@ -51,12 +51,15 @@
                 }
             </select>
             <button class="button button-secondary" @onclick="RefreshAsync" disabled="@IsBusy">Refresh</button>
+            <button class="button" @onclick="UpdatePredictionsAsync" disabled="@(IsBusy || SelectedWeek == "all" || !FilteredUpcomingGames.Any())">
+                @(IsUpdatingPredictions ? "Updating…" : SelectedWeek == "all" ? "Select a week" : "Update predictions")
+            </button>
         </div>
     </div>
 
     @if (IsBusy)
     {
-        <p class="empty-state">Loading the latest predictions…</p>
+        <p class="empty-state">@(IsUpdatingPredictions ? "Updating predictions for the selected games…" : "Loading the latest predictions…")</p>
     }
     else if (Games.Count == 0)
     {
@@ -85,7 +88,6 @@
                         <th>Projected score</th>
                         <th>Win chance</th>
                         <th>Model run</th>
-                        <th></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -105,16 +107,23 @@
                                 }
                                 else
                                 {
-                                    <span class="score">@prediction.AwayProjectedScore.ToString("0.0") – @prediction.HomeProjectedScore.ToString("0.0")</span>
-                                    <span class="table-subtext">Total @prediction.ProjectedTotal.ToString("0.0")</span>
+                                    <span class="score">@prediction.AwayProjectedScore.ToString("0") – @prediction.HomeProjectedScore.ToString("0")</span>
+                                    <span class="table-subtext">Total @prediction.ProjectedTotal.ToString("0")</span>
                                 }
                             </td>
                             <td>
                                 @if (prediction is not null)
                                 {
+                                    var homeMargin = prediction.HomeProjectedScore - prediction.AwayProjectedScore;
                                     var homeFavored = prediction.HomeWinChance >= prediction.AwayWinChance;
                                     <span class="chance-chip">@(homeFavored ? prediction.HomeTeamCode : prediction.AwayTeamCode) @Math.Max(prediction.HomeWinChance, prediction.AwayWinChance).ToString("0.0")%</span>
                                     <span class="table-subtext">estimate, not odds</span>
+                                    <details class="chance-calculation">
+                                        <summary>Show calculation</summary>
+                                        <p>Home margin: @prediction.HomeProjectedScore.ToString("0") − @prediction.AwayProjectedScore.ToString("0") = @homeMargin.ToString("+0;-0;0") points</p>
+                                        <p>Home chance: 100 ÷ (1 + e<sup>−(@homeMargin.ToString("0") ÷ 7.5)</sup>) = @prediction.HomeWinChance.ToString("0.0")%</p>
+                                        <p>Away chance: 100% − @prediction.HomeWinChance.ToString("0.0")% = @prediction.AwayWinChance.ToString("0.0")%</p>
+                                    </details>
                                 }
                                 else
                                 {
@@ -122,11 +131,6 @@
                                 }
                             </td>
                             <td>@(prediction?.GeneratedAtUtc.ToLocalTime().ToString("MMM d, h:mm tt") ?? "—")</td>
-                            <td>
-                                <button class="button button-small" @onclick="() => PredictAsync(game.GameId)" disabled="@IsBusy">
-                                    @(prediction is null ? "Predict" : "Recalculate")
-                                </button>
-                            </td>
                         </tr>
                     }
                 </tbody>
@@ -142,7 +146,7 @@
     private string SelectedWeek { get; set; } = "all";
     private IEnumerable<GameDto> UpcomingGames => Games.Where(game =>
         game.KickoffUtc > DateTime.UtcNow && !game.HomeScore.HasValue && !game.AwayScore.HasValue);
-    private IEnumerable<(int Season, int Week)> AvailableWeeks => UpcomingGames
+    private IEnumerable<(int Season, int Week)> AvailableWeeks => Games
         .Select(game => (game.Season, game.Week))
         .Distinct()
         .OrderBy(week => week.Season)
@@ -151,6 +155,7 @@
         ? UpcomingGames
         : UpcomingGames.Where(game => SelectedWeek == WeekValue(game.Season, game.Week));
     private bool IsBusy { get; set; } = true;
+    private bool IsUpdatingPredictions { get; set; }
     private string? ErrorMessage { get; set; }
 
     private static string WeekValue(int season, int week) => $"{season}-{week}";
@@ -179,18 +184,46 @@
         }
     }
 
-    private async Task PredictAsync(string gameId)
+    private async Task UpdatePredictionsAsync()
     {
+        var selectedWeek = SelectedWeek;
+        if (selectedWeek == "all")
+            return;
+
+        var gamesToUpdate = UpcomingGames
+            .Where(game => selectedWeek == WeekValue(game.Season, game.Week))
+            .ToList();
+        if (gamesToUpdate.Count == 0)
+            return;
+
         IsBusy = true;
+        IsUpdatingPredictions = true;
         ErrorMessage = null;
+        var failures = new List<string>();
         try
         {
-            await Api.GeneratePredictionAsync(gameId);
+            foreach (var game in gamesToUpdate)
+            {
+                try
+                {
+                    await Api.GeneratePredictionAsync(game.GameId);
+                }
+                catch (HttpRequestException exception)
+                {
+                    failures.Add($"{game.AwayTeamCode} @ {game.HomeTeamCode}: {exception.Message}");
+                }
+            }
+
             await RefreshAsync();
+            if (failures.Count > 0)
+            {
+                var updateError = $"Updated {gamesToUpdate.Count - failures.Count} of {gamesToUpdate.Count} games. Failed: {string.Join("; ", failures)}";
+                ErrorMessage = string.IsNullOrWhiteSpace(ErrorMessage) ? updateError : $"{updateError} {ErrorMessage}";
+            }
         }
-        catch (HttpRequestException exception)
+        finally
         {
-            ErrorMessage = exception.Message;
+            IsUpdatingPredictions = false;
             IsBusy = false;
         }
     }

@@ -4,7 +4,7 @@ namespace NflForecast.PredictionApi.Forecasting;
 
 public sealed class ScoreForecast
 {
-    public const string Version = "baseline-1.0";
+    public const string Version = "baseline-1.1";
 
     public PredictionDto Calculate(PredictionInput input)
     {
@@ -23,8 +23,8 @@ public sealed class ScoreForecast
             + 1.5m + homeStreak - awayStreak - homeInjuries;
         var awayScore = (input.AwayStats.PointsForAverage + input.HomeStats.PointsAgainstAverage) / 2m
             + awayStreak - homeStreak - awayInjuries;
-        homeScore = decimal.Round(Math.Clamp(homeScore, 0m, 60m), 1);
-        awayScore = decimal.Round(Math.Clamp(awayScore, 0m, 60m), 1);
+        homeScore = RoundProjectedScore(homeScore);
+        awayScore = RoundProjectedScore(awayScore);
 
         // This S-curve turns a point margin into a readable chance; it is not trained/calibrated betting odds.
         var homeChance = 100m / (1m + (decimal)Math.Exp(-(double)(homeScore - awayScore) / 7.5d));
@@ -33,7 +33,13 @@ public sealed class ScoreForecast
         return new PredictionDto(
             input.GameId, input.Season, input.Week, input.HomeTeamCode, input.AwayTeamCode,
             homeScore, awayScore, homeChance, decimal.Round(100m - homeChance, 1),
-            decimal.Round(homeScore + awayScore, 1), DateTime.UtcNow, Version);
+            homeScore + awayScore, DateTime.UtcNow, Version);
+    }
+
+    private static decimal RoundProjectedScore(decimal score)
+    {
+        var roundedScore = decimal.Ceiling(Math.Clamp(score, 0m, 60m));
+        return roundedScore == 1m ? 2m : roundedScore;
     }
 
     private static decimal StreakAdjustment(int streak) => Math.Clamp(streak, -5, 5) * 0.4m;
