@@ -74,7 +74,7 @@ h2 { margin-bottom: 0; font-size: 18px; font-weight: 700; letter-spacing: -.02em
 .button-secondary { border: 1px solid #dfe5e7; background: #fff; color: #304554; }
 .button-secondary:hover { background: #f4f8f8; color: #167864; }
 .button-small { padding: 7px 10px; font-size: 11px; }
-.summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+.summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 20px; }
 .summary-card, .panel { border: 1px solid #e8edef; border-radius: 9px; background: #fff; box-shadow: 0 2px 6px rgba(20, 42, 54, .025); }
 .summary-card { display: flex; flex-direction: column; min-height: 120px; padding: 20px 22px; }
 .summary-label { color: #788792; font-size: 11px; font-weight: 700; }

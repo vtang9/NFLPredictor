@@ -44,7 +44,7 @@ Small plain-language comments are included near the less-obvious rules in the so
 
 - **Schedules and final scores:** the Data Entry page's import button downloads the public [nflverse games CSV](https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv). It imports every regular-season schedule and completed score from 1999 through the selected season, then derives team points-for/against averages plus win/loss streaks for every played week. Re-imports update existing games so the latest source data can be loaded again. The data project documents this source in its [schedule data release](https://github.com/nflverse/nflverse-data/releases/tag/schedules).
 - **Injuries:** use the official [NFL injury report](https://www.nfl.com/injuries/) and enter the player, body area/injury, position, practice participation, game status, week, report time, and source URL in the form. It is a changing report, and this starter deliberately does not pretend there is a stable, documented, free official injury API. Verify the report again before each game. Game statuses `Out`, `Doubtful`, `Questionable`, `Probable`, and `Injured Reserve` are accepted.
-- The importer runs when you click it; it does not run on a schedule. The prediction API rejects any matchup whose kickoff has passed or that already has a score. The dashboard lists only future, unscored games. Public data and source terms can change, so check the source and its usage terms before redistributing imported data.
+- The importer runs when you click it; it does not run on a schedule. The prediction API rejects any matchup whose kickoff has passed or that already has a score. The dashboard lists games across the schedule and lets you filter by week, compare projected and actual scores, and see whether each completed game's predicted winner was correct. Its prediction-accuracy summary is calculated from completed games with saved predictions in the selected week (or all weeks when no week filter is selected). To generate predictions, choose a week and select **Update predictions**; this updates upcoming, unscored games in that week. Public data and source terms can change, so check the source and its usage terms before redistributing imported data.
 
 ## Forecast interpretation
 
@@ -77,7 +77,7 @@ The chance is not calibrated to historical outcomes. Improve this showcase by ba
    dotnet run --project src\NflForecast.Web\NflForecast.Web.csproj
    ```
 
-4. Open `http://localhost:5100`. In **Data entry**, import the 2026 schedule and scoring history. To predict an upcoming game, add the latest injury reports for both teams and select **Predict** on the overview page.
+4. Open `http://localhost:5100`. In **Data entry**, import the 2026 schedule and scoring history. To predict upcoming games, add the latest injury reports for both teams, choose a week on the overview page, and select **Update predictions**. The dashboard also shows actual scores and prediction results as completed-game scores are imported.
 
 The APIs listen on ports `5101` (football data) and `5102` (predictions). Their health endpoints are `/health`; development OpenAPI descriptions are `/openapi/v1.json`.
 
