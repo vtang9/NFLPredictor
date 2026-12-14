@@ -69,13 +69,9 @@
             <a href="/data-entry" class="text-link">Open data entry →</a>
         </div>
     }
-    else if (!UpcomingGames.Any())
+    else if (!FilteredGames.Any())
     {
-        <div class="empty-state"><strong>No upcoming games found.</strong><span>Import the latest schedule or choose a season with future games.</span></div>
-    }
-    else if (!FilteredUpcomingGames.Any())
-    {
-        <div class="empty-state"><strong>No upcoming games for this week.</strong><span>Choose another week or select all weeks.</span></div>
+        <div class="empty-state"><strong>No games found for this week.</strong><span>Choose another week or select all weeks.</span></div>
     }
     else
     {
@@ -86,14 +82,20 @@
                         <th>Matchup</th>
                         <th>Week</th>
                         <th>Projected score</th>
+                        <th>Actual score</th>
                         <th>Win chance</th>
                         <th>Model run</th>
+                        <th>Prediction result</th>
                     </tr>
                 </thead>
                 <tbody>
-                    @foreach (var game in FilteredUpcomingGames)
+                    @foreach (var game in FilteredGames)
                     {
                         var prediction = Predictions.FirstOrDefault(item => item.GameId == game.GameId);
+                        var hasActualScore = game.HomeScore.HasValue && game.AwayScore.HasValue;
+                        var hasStarted = game.KickoffUtc <= DateTime.UtcNow;
+                        var actualHomeScore = game.HomeScore.GetValueOrDefault();
+                        var actualAwayScore = game.AwayScore.GetValueOrDefault();
                         <tr>
                             <td>
                                 <span class="matchup">@game.AwayTeamCode <span class="at">@("@")</span> @game.HomeTeamCode</span>
@@ -109,6 +111,20 @@
                                 {
                                     <span class="score">@prediction.AwayProjectedScore.ToString("0") – @prediction.HomeProjectedScore.ToString("0")</span>
                                     <span class="table-subtext">Total @prediction.ProjectedTotal.ToString("0")</span>
+                                }
+                            </td>
+                            <td>
+                                @if (hasActualScore)
+                                {
+                                    <span class="score">@actualAwayScore – @actualHomeScore</span>
+                                }
+                                else if (hasStarted)
+                                {
+                                    <span class="muted">Awaiting result</span>
+                                }
+                                else
+                                {
+                                    <span class="muted">—</span>
                                 }
                             </td>
                             <td>
@@ -131,6 +147,27 @@
                                 }
                             </td>
                             <td>@(prediction?.GeneratedAtUtc.ToLocalTime().ToString("MMM d, h:mm tt") ?? "—")</td>
+                            <td>
+                                @if (hasActualScore && prediction is not null)
+                                {
+                                    var isCorrect = IsPredictionCorrect(prediction, actualHomeScore, actualAwayScore);
+                                    <span class="prediction-result @(isCorrect ? "prediction-result-correct" : "prediction-result-incorrect")">
+                                        @(isCorrect ? "Correct" : "Incorrect")
+                                    </span>
+                                }
+                                else if (hasStarted && !hasActualScore)
+                                {
+                                    <span class="muted">Awaiting result</span>
+                                }
+                                else if (hasActualScore)
+                                {
+                                    <span class="muted">No prediction</span>
+                                }
+                                else
+                                {
+                                    <span class="muted">—</span>
+                                }
+                            </td>
                         </tr>
                     }
                 </tbody>
@@ -146,6 +183,9 @@
     private string SelectedWeek { get; set; } = "all";
     private IEnumerable<GameDto> UpcomingGames => Games.Where(game =>
         game.KickoffUtc > DateTime.UtcNow && !game.HomeScore.HasValue && !game.AwayScore.HasValue);
+    private IEnumerable<GameDto> FilteredGames => SelectedWeek == "all"
+        ? Games
+        : Games.Where(game => SelectedWeek == WeekValue(game.Season, game.Week));
     private IEnumerable<(int Season, int Week)> AvailableWeeks => Games
         .Select(game => (game.Season, game.Week))
         .Distinct()
@@ -159,6 +199,10 @@
     private string? ErrorMessage { get; set; }
 
     private static string WeekValue(int season, int week) => $"{season}-{week}";
+
+    private static bool IsPredictionCorrect(PredictionDto prediction, int actualHomeScore, int actualAwayScore) =>
+        Math.Sign(prediction.HomeProjectedScore - prediction.AwayProjectedScore) ==
+        Math.Sign(actualHomeScore - actualAwayScore);
 
     protected override async Task OnInitializedAsync() => await RefreshAsync();
 
