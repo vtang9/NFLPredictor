@@ -28,6 +28,11 @@
         <strong>@Predictions.Count</strong>
         <span class="summary-note">latest run per game</span>
     </article>
+    <article class="summary-card">
+        <span class="summary-label">Prediction accuracy</span>
+        <strong>@PredictionAccuracy</strong>
+        <span class="summary-note">@CorrectPredictionCount of @GradedPredictionCount completed predictions</span>
+    </article>
     <article class="summary-card summary-card-accent">
         <span class="summary-label">Prediction engine</span>
         <strong>Baseline 1.1</strong>
@@ -194,6 +199,16 @@
     private IEnumerable<GameDto> FilteredUpcomingGames => SelectedWeek == "all"
         ? UpcomingGames
         : UpcomingGames.Where(game => SelectedWeek == WeekValue(game.Season, game.Week));
+    private List<(GameDto Game, PredictionDto Prediction)> GradedPredictions => FilteredGames
+        .Where(game => game.HomeScore.HasValue && game.AwayScore.HasValue)
+        .Join(Predictions, game => game.GameId, prediction => prediction.GameId, (game, prediction) => (game, prediction))
+        .ToList();
+    private int GradedPredictionCount => GradedPredictions.Count;
+    private int CorrectPredictionCount => GradedPredictions.Count(item =>
+        IsPredictionCorrect(item.Prediction, item.Game.HomeScore.GetValueOrDefault(), item.Game.AwayScore.GetValueOrDefault()));
+    private string PredictionAccuracy => GradedPredictionCount > 0
+        ? $"{Math.Round(100m * CorrectPredictionCount / GradedPredictionCount):0}%"
+        : "—";
     private bool IsBusy { get; set; } = true;
     private bool IsUpdatingPredictions { get; set; }
     private string? ErrorMessage { get; set; }
